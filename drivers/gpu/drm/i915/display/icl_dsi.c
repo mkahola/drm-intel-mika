@@ -25,6 +25,7 @@
  *   Jani Nikula <jani.nikula@intel.com>
  */
 
+#include <linux/delay.h>
 #include <linux/iopoll.h>
 
 #include <drm/display/drm_dsc_helper.h>
@@ -1396,6 +1397,16 @@ static void gen11_dsi_deconfigure_trancoder(struct intel_encoder *encoder)
 			     TRANS_DDI_FUNC_CTL(display, dsi_trans),
 			     TRANS_DDI_FUNC_ENABLE, 0);
 	}
+
+	/* stop the continuous clock */
+	for_each_dsi_port(port, intel_dsi->ports) {
+		dsi_trans = dsi_port_to_transcoder(port);
+		intel_de_rmw(display, DSI_TRANS_FUNC_CONF(dsi_trans),
+			     CONTINUOUS_CLK_MASK, 0);
+	}
+
+	/* allow the PPI lane enables to propagate to the DPHY */
+	udelay(2);
 
 	/* disable port sync mode if dual link */
 	if (intel_dsi->dual_link) {
