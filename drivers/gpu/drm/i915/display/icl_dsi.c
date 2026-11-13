@@ -223,7 +223,7 @@ static int dsi_send_pkt_hdr(struct intel_dsi_host *host,
 	return 0;
 }
 
-void icl_dsi_frame_update(struct intel_crtc_state *crtc_state)
+void icl_dsi_frame_update(const struct intel_crtc_state *crtc_state)
 {
 	struct intel_display *display = to_intel_display(crtc_state);
 	u32 mode_flags;
@@ -1296,6 +1296,15 @@ static void gen11_dsi_enable(struct intel_atomic_state *state,
 
 	/* step6d: enable dsi transcoder */
 	gen11_dsi_enable_transcoder(encoder);
+
+	/*
+	 * In command mode the transcoder sends black pixels while the
+	 * planes are still disabled. Push one such frame to the panel
+	 * before lighting it up, so that the panel does not show the
+	 * stale contents of its frame buffer.
+	 */
+	if (is_cmd_mode(intel_dsi))
+		icl_dsi_frame_update(crtc_state);
 
 	intel_dsi_vbt_exec_sequence(intel_dsi, MIPI_SEQ_DISPLAY_ON);
 
