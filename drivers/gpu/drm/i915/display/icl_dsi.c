@@ -1307,6 +1307,33 @@ static void gen11_dsi_enable(struct intel_atomic_state *state,
 	intel_crtc_vblank_on(crtc_state);
 }
 
+static void gen11_dsi_stop_frame_updates(struct intel_encoder *encoder)
+{
+	struct intel_display *display = to_intel_display(encoder);
+	struct intel_dsi *intel_dsi = enc_to_intel_dsi(encoder);
+	enum port port;
+
+	if (!is_cmd_mode(intel_dsi))
+		return;
+
+	for_each_dsi_port(port, intel_dsi->ports) {
+		/* disable periodic update mode */
+		intel_de_rmw(display, DSI_CMD_FRMCTL(port),
+			     DSI_PERIODIC_FRAME_UPDATE_ENABLE, 0);
+
+		/*
+		 * Wait for a pending frame to reach the panel, with a
+		 * timeout of two frame times at the 20 Hz minimum
+		 * refresh rate.
+		 */
+		if (intel_de_wait_for_clear_ms(display, DSI_CMD_FRMCTL(port),
+					       DSI_FRAME_IN_PROGRESS, 100))
+			drm_err(display->drm,
+				"DSI port:%c frame still in progress\n",
+				port_name(port));
+	}
+}
+
 static void gen11_dsi_disable_transcoder(struct intel_encoder *encoder)
 {
 	struct intel_display *display = to_intel_display(encoder);
@@ -1347,13 +1374,6 @@ static void gen11_dsi_deconfigure_trancoder(struct intel_encoder *encoder)
 	enum transcoder dsi_trans;
 	u32 tmp;
 	int ret;
-
-	/* disable periodic update mode */
-	if (is_cmd_mode(intel_dsi)) {
-		for_each_dsi_port(port, intel_dsi->ports)
-			intel_de_rmw(display, DSI_CMD_FRMCTL(port),
-				     DSI_PERIODIC_FRAME_UPDATE_ENABLE, 0);
-	}
 
 	/* put dsi link in ULPS */
 	for_each_dsi_port(port, intel_dsi->ports) {
@@ -1458,6 +1478,7 @@ static void gen11_dsi_post_disable(struct intel_atomic_state *state,
 	intel_crtc_vblank_off(old_crtc_state);
 
 	/* step2d,e: disable transcoder and wait */
+	gen11_dsi_stop_frame_updates(encoder);
 	gen11_dsi_disable_transcoder(encoder);
 
 	/* Wa_1409054076:icl,jsl,ehl */
